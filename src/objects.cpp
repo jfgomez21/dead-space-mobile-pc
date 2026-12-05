@@ -100,6 +100,13 @@ Vec3 facing(u32 obj) {
     return {rf(b), rf(b + 4), rf(b + 8)};
 }
 
+Vec3 up(u32 obj) {
+    static u32 fn = elf::find("_ZNK10GameObject5getUpEv");
+    u32 b = scratch(1);
+    cpu::call(fn, {b, obj});
+    return {rf(b), rf(b + 4), rf(b + 8)};
+}
+
 bool is_interactive_class(u32 obj) {
     static std::map<u32, bool> cache;
     u32 vt = mem::r32(obj);

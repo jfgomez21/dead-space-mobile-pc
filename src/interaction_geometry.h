@@ -4,8 +4,42 @@
 #include <cmath>
 
 #include "objects.h"
+#include "camera_geometry.h"
 
 namespace interact {
+
+inline float dot(objs::Vec3 a, objs::Vec3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+
+inline objs::Vec3 cross(objs::Vec3 a, objs::Vec3 b) {
+    return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
+}
+
+// The interaction frame follows the surface the player is standing on, not world Y.
+// Use the same basis for selection and for drawing the debug volume.
+struct View {
+    objs::Vec3 p, f, r, u;
+};
+
+inline View world_view() { return {{}, {0, 0, 1}, {1, 0, 0}, {0, 1, 0}}; }
+
+inline View interaction_view(objs::Vec3 position, objs::Vec3 facing, objs::Vec3 up, float yaw) {
+    objs::Vec3 right = cross(up, facing);
+    // Selection and camera orbit must turn about the same surface-relative up,
+    // including on walls, ceilings and interpolated surface transitions.
+    camera::YawRotation rotation(up, yaw);
+    return {position, rotation.rotate(facing), rotation.rotate(right), rotation.rotate(up)};
+}
+
+inline objs::Vec3 view_local(const View& v, objs::Vec3 w) {
+    objs::Vec3 d{w.x - v.p.x, w.y - v.p.y, w.z - v.p.z};
+    return {dot(d, v.r), dot(d, v.u), dot(d, v.f)};
+}
+
+inline objs::Vec3 view_world(const View& v, objs::Vec3 p) {
+    return {v.p.x + v.r.x * p.x + v.u.x * p.y + v.f.x * p.z,
+            v.p.y + v.r.y * p.x + v.u.y * p.y + v.f.y * p.z,
+            v.p.z + v.r.z * p.x + v.u.z * p.y + v.f.z * p.z};
+}
 
 // Large objects can extend into reach even when their origin is far away.
 // Measure from the closest point of the interaction zone, not the object's pivot.
