@@ -649,7 +649,12 @@ void back_key() {
 bool cinematic_playing() { return g_frames_without_cine < 10; }
 
 bool gameplay_active() {
-    return g_frames_without_player < 10 && !g_paused && g_player != 0 && !cinematic_playing() && !dialog_open();
+    // While dead (m_health <= 0, matching GameObjectPlayable::isAlive(), or death states 0x19/0x1a),
+    // the player keeps updating without setting Hud::isPaused(), so release gameplay controls so
+    // the Game Over menu (BTN_YES / BTN_NO) can be navigated and clicked.
+    const int st = g_state;
+    return g_frames_without_player < 10 && !g_paused && g_player != 0 && g_health_frac > 0.0f &&
+           st != 0x19 && st != 0x1a && !cinematic_playing() && !dialog_open();
 }
 
 float mouse_scale() { return std::max(1, settings::get_int("mouse_sensitivity", 100)) / 100.0f; }
