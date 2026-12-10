@@ -73,23 +73,30 @@ Box bounds(u32 obj) {
 bool empty(const Box& b) { return !(b.hi.x > b.lo.x || b.hi.y > b.lo.y || b.hi.z > b.lo.z); }
 
 std::vector<Vec3> region_points(u32 obj) {
-    // Model::getNodeTransform(out btTransform, node, relative-to node): origin at +0x30
+    // Model::getNodeTransform(out btTransform, node, relative-to node): origin at +0x30.
+    // Match GameObjectInteractive::onUpdatePostCamera: transform each input-region node relative
+    // to world->m_sceneRoot (obj+0x10 -> world+0x8), which already yields world-space coordinates
+    // even when the node is nested in a sub-hierarchy or owned by the level scene (e.g.
+    // GameObjectBossReactor).
     static u32 fn = elf::find("_ZN5Model16getNodeTransformERKN3m3g4NodeES3_");
     std::vector<Vec3> v;
     u32 b = mem::r32(obj + 0x190), e = mem::r32(obj + 0x194);
     if (!fn || e < b || e - b > 64 * 4) return v;
+    u32 world = mem::r32(obj + 0x10);
+    u32 scene_root = world ? mem::r32(world + 0x8) : 0;
+    if (!scene_root) return v;
     for (u32 p = b; p < e; p += 4) {
         u32 node = mem::r32(p);
-        u32 root = node ? mem::r32(node + 0x128) : 0;  // scene root (what AABB(Node*) measures against)
-        if (!root) continue;
+        if (!node) continue;
+        // Ensure node is attached to scene_root so getTransformTo does not fall back to identity.
+        u32 cur = node;
+        int depth = 0;
+        while (cur && cur != scene_root && depth++ < 64) cur = mem::r32(cur + 0x128);
+        if (cur != scene_root) continue;
         u32 t = scratch(3);
-        cpu::call(fn, {t, node, root});
+        cpu::call(fn, {t, node, scene_root});
         v.push_back({rf(t + 0x30), rf(t + 0x34), rf(t + 0x38)});
     }
-    if (v.empty()) return v;
-    // model space -> world: local z is the object's facing, x its right, y up
-    Vec3 o = pos(obj), f = facing(obj), r{f.z, 0, -f.x};
-    for (auto& q : v) q = {o.x + r.x * q.x + f.x * q.z, o.y + q.y, o.z + r.z * q.x + f.z * q.z};
     return v;
 }
 
